@@ -26,6 +26,16 @@ ZFanfics is a focused writing environment built for novelists. Draft chapters in
 - **Character Dossiers & Worldbuilding** — Dedicated read-only character profiles, locations, factions, lore, and writing notes.
 - **Writing-Time Tracking** — Tracks active writing time per novel and pauses automatically when you step away.
 
+## Screenshots
+
+<p align="center">
+  <img src="public/1.jpg" alt="ZFanfics Screenshot 1" width="180" />
+  <img src="public/2.jpg" alt="ZFanfics Screenshot 2" width="180" />
+  <img src="public/3.jpg" alt="ZFanfics Screenshot 3" width="180" />
+  <img src="public/4.jpg" alt="ZFanfics Screenshot 4" width="180" />
+  <img src="public/5.jpg" alt="ZFanfics Screenshot 5" width="180" />
+</p>
+
 ## Download for Android
 
 1. Download the latest universal APK from [GitHub Releases](https://github.com/shin7xjp/zfanfics/releases/latest/download/zfanfics-android.apk).

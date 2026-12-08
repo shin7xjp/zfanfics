@@ -2,13 +2,13 @@ class User {
   final String id;
   final String username;
   final String? email;
-  final String? avatarUrl;
+  final bool isAdmin;
 
   User({
     required this.id,
     required this.username,
     this.email,
-    this.avatarUrl,
+    this.isAdmin = false,
   });
 
   factory User.fromJson(Map<String, dynamic> json) {
@@ -16,7 +16,7 @@ class User {
       id: json['id'] as String,
       username: json['username'] as String,
       email: json['email'] as String?,
-      avatarUrl: json['avatar_url'] as String?,
+      isAdmin: json['is_admin'] == true || json['is_admin'] == 1,
     );
   }
 }

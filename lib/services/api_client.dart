@@ -12,6 +12,8 @@ class ApiClient {
   static const String _queueKey = 'zf_sync_queue';
 
   String? _cookie;
+  List<Novel>? _novelsCache;
+  DateTime? _novelsCacheAt;
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -168,13 +170,37 @@ class ApiClient {
   }
 
   // ── Novels ──
-  Future<List<Novel>> getNovels() async {
-    final res = await http.get(Uri.parse('$baseUrl/api/novels'), headers: _headers);
-    if (res.statusCode != 200) throw Exception('Failed to load novels');
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return (data['novels'] as List)
-        .map((e) => Novel.fromJson(e as Map<String, dynamic>))
-        .toList();
+  Future<List<Novel>> getNovels({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        _novelsCache != null &&
+        _novelsCacheAt != null &&
+        DateTime.now().difference(_novelsCacheAt!).inSeconds < 30) {
+      return _novelsCache!;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final res = await http
+          .get(Uri.parse('$baseUrl/api/novels'), headers: _headers)
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode != 200) throw Exception('Failed to load novels');
+      await prefs.setString('zf_cache_novels', res.body);
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final list = (data['novels'] as List)
+          .map((e) => Novel.fromJson(e as Map<String, dynamic>))
+          .toList();
+      _novelsCache = list;
+      _novelsCacheAt = DateTime.now();
+      return list;
+    } catch (_) {
+      final cached = prefs.getString('zf_cache_novels');
+      if (cached != null) {
+        final data = jsonDecode(cached) as Map<String, dynamic>;
+        return (data['novels'] as List)
+            .map((e) => Novel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      rethrow;
+    }
   }
 
   Future<(Novel, List<Chapter>)> getNovel(String id) async {
@@ -285,15 +311,41 @@ class ApiClient {
   }
 
   // ── Account & Profile ──
-  Future<User> updateUsername(String username) async {
+  Future<User> updateProfile({String? username, String? email}) async {
     final res = await http.patch(
       Uri.parse('$baseUrl/api/auth/me'),
       headers: _headers,
-      body: jsonEncode({'username': username}),
+      body: jsonEncode({
+        if (username != null) 'username': username,
+        if (email != null) 'email': email,
+      }),
     );
     final data = jsonDecode(res.body) as Map<String, dynamic>;
-    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to update name');
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to update profile');
     return User.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  // ── Admin ──
+  Future<Map<String, dynamic>> getAdminUsers() async {
+    final res = await http.get(Uri.parse('$baseUrl/api/admin/users'), headers: _headers);
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Forbidden');
+    return data;
+  }
+
+  Future<void> deleteAdminUser(String userId) async {
+    final res = await http.delete(Uri.parse('$baseUrl/api/admin/users/$userId'), headers: _headers);
+    if (res.statusCode != 200) throw Exception('Failed to delete user');
+  }
+
+  Future<Map<String, dynamic>> getAdminNovelChapters(String novelId) async {
+    final res = await http.get(
+      Uri.parse('$baseUrl/api/admin/novels/$novelId/chapters'),
+      headers: _headers,
+    );
+    final data = jsonDecode(res.body) as Map<String, dynamic>;
+    if (res.statusCode != 200) throw Exception(data['error'] ?? 'Failed to load chapters');
+    return data;
   }
 
   Future<String> uploadAvatar(String filePath) async {

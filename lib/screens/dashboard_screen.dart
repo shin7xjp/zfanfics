@@ -1,20 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/models.dart';
 import '../services/api_client.dart';
 import '../theme.dart';
 import '../utils/format_time.dart';
+import '../widgets/loading_view.dart';
 import 'novel_workspace_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final ApiClient api;
   final User user;
-  final VoidCallback onCreateNovel;
 
   const DashboardScreen({
     super.key,
     required this.api,
     required this.user,
-    required this.onCreateNovel,
   });
 
   @override
@@ -24,11 +25,25 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   List<Novel> _novels = [];
   bool _loading = true;
+  bool _showWebBanner = false;
 
   @override
   void initState() {
     super.initState();
+    _loadBannerPref();
     _load();
+  }
+
+  Future<void> _loadBannerPref() async {
+    final prefs = await SharedPreferences.getInstance();
+    final hidden = prefs.getBool('zf_hide_web_banner') ?? false;
+    if (mounted) setState(() => _showWebBanner = !hidden);
+  }
+
+  Future<void> _dismissWebBanner() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('zf_hide_web_banner', true);
+    if (mounted) setState(() => _showWebBanner = false);
   }
 
   Future<void> _load() async {
@@ -37,17 +52,65 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final novels = await widget.api.getNovels();
       if (mounted) setState(() => _novels = novels);
     } catch (_) {
+      // handled silently
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
+  Future<void> _createNovelDialog() async {
+    final titleCtrl = TextEditingController();
+    final descCtrl = TextEditingController();
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text('New Novel', style: TextStyle(color: AppColors.textPrimary)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: descCtrl,
+              maxLines: 3,
+              decoration: const InputDecoration(labelText: 'Description (optional)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              if (titleCtrl.text.trim().isEmpty) return;
+              await widget.api.createNovel(
+                title: titleCtrl.text.trim(),
+                description: descCtrl.text.trim(),
+                genre: '',
+                status: 'Draft',
+              );
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (created == true) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_loading) {
+      return const LoadingView(message: 'Opening your studio...');
+    }
+
     final totalWords = _novels.fold<int>(0, (sum, n) => sum + n.totalWords);
     final totalChapters = _novels.fold<int>(0, (sum, n) => sum + n.chapterCount);
     final totalWritingSeconds = _novels.fold<int>(0, (sum, n) => sum + n.writingTimeSeconds);
-    final recent = _novels.take(5).toList();
 
     return RefreshIndicator(
       onRefresh: _load,
@@ -72,14 +135,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Pick up where you left off or start a new novel.',
+                      'Your novels and writing progress.',
                       style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
               ),
               ElevatedButton.icon(
-                onPressed: widget.onCreateNovel,
+                onPressed: _createNovelDialog,
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('New Novel'),
               ),
@@ -101,48 +164,89 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _StatCard(label: 'Writing Time', value: formatWritingTime(totalWritingSeconds), icon: Icons.schedule_outlined),
             ],
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
+
+          // Web App Showcase Banner (dismissible)
+          if (_showWebBanner) ...[
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.laptop_mac_outlined, color: AppColors.primaryLight, size: 22),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Write on Web Too',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Need a break from your phone? Continue at app.zfanfics.fun — everything stays in sync.',
+                            style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Copy web URL',
+                      icon: const Icon(Icons.copy_rounded, size: 18, color: AppColors.primaryLight),
+                      onPressed: () {
+                        Clipboard.setData(const ClipboardData(text: 'https://app.zfanfics.fun'));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Copied https://app.zfanfics.fun')),
+                        );
+                      },
+                    ),
+                    IconButton(
+                      tooltip: 'Dismiss',
+                      icon: const Icon(Icons.close, size: 18, color: AppColors.textMuted),
+                      onPressed: _dismissWebBanner,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ],
+
+          const SizedBox(height: 20),
           const Text(
-            'Recently Edited',
+            'Your Novels',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
           ),
-          const SizedBox(height: 12),
-          if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: CircularProgressIndicator(),
-              ),
-            )
-          else if (recent.isEmpty)
+          const SizedBox(height: 10),
+          if (_novels.isEmpty)
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(28),
                 child: Column(
                   children: [
-                    const Icon(Icons.menu_book_outlined, size: 36, color: AppColors.textMuted),
+                    const Icon(Icons.menu_book_outlined, size: 34, color: AppColors.textMuted),
                     const SizedBox(height: 10),
                     const Text('No novels yet', style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
-                    const Text(
-                      'Create your first novel to start drafting chapters.',
-                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: widget.onCreateNovel,
-                      child: const Text('Create Novel'),
-                    ),
+                    const Text('Tap New Novel to start your first story.', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
                   ],
                 ),
               ),
             )
           else
-            ...recent.map((novel) => Padding(
+            ..._novels.map((novel) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Card(
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: BorderRadius.circular(12),
                       onTap: () async {
                         await Navigator.push(
                           context,
@@ -155,26 +259,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              width: 48,
-                              height: 68,
-                              decoration: BoxDecoration(
-                                color: AppColors.background,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(color: AppColors.border),
-                              ),
-                              child: novel.coverUrl != null
-                                  ? ClipRRect(
-                                      borderRadius: BorderRadius.circular(6),
-                                      child: Image.network(
-                                        '${ApiClient.baseUrl}${novel.coverUrl}',
-                                        fit: BoxFit.cover,
-                                      ),
-                                    )
-                                  : const Icon(Icons.menu_book_rounded, color: AppColors.textMuted),
-                            ),
-                            const SizedBox(width: 14),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -184,8 +270,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       Expanded(
                                         child: Text(
                                           novel.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
                                             fontSize: 15,
                                             fontWeight: FontWeight.w600,
@@ -194,29 +278,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                         ),
                                       ),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                         decoration: BoxDecoration(
-                                          color: AppColors.surfaceLight,
-                                          borderRadius: BorderRadius.circular(4),
+                                          color: AppColors.primary.withValues(alpha: 0.15),
+                                          borderRadius: BorderRadius.circular(10),
                                         ),
                                         child: Text(
                                           novel.status,
-                                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                          style: const TextStyle(fontSize: 11, color: AppColors.primaryLight),
                                         ),
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    novel.description.isNotEmpty ? novel.description : 'No description yet.',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                  ),
+                                  if (novel.description.isNotEmpty) ...[
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      novel.description,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                                    ),
+                                  ],
                                   const SizedBox(height: 8),
                                   Text(
-                                    '${novel.chapterCount} chapters · ${novel.totalWords} words'
-                                    '${novel.writingTimeSeconds > 0 ? ' · ${formatWritingTime(novel.writingTimeSeconds)}' : ''}',
+                                    '${novel.chapterCount} chapters · ${novel.totalWords} words · ${formatWritingTime(novel.writingTimeSeconds)}',
                                     style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
                                   ),
                                 ],
@@ -254,25 +339,13 @@ class _StatCard extends StatelessWidget {
                 children: [
                   Icon(icon, size: 15, color: AppColors.primaryLight),
                   const SizedBox(width: 6),
-                  Text(
-                    label.toUpperCase(),
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textMuted,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
+                  Text(label, style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 value,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
-                ),
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
               ),
             ],
           ),
@@ -281,4 +354,3 @@ class _StatCard extends StatelessWidget {
     );
   }
 }
-

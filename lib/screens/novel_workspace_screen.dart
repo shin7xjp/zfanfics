@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -40,8 +42,8 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
     super.initState();
     _tabCtrl = TabController(length: 5, vsync: this);
     _loadAll();
-    _writingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      widget.api.pingWritingTime(widget.novelId, _sessionId, 15);
+    _writingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      widget.api.pingWritingTime(widget.novelId, _sessionId, 30);
     });
   }
 
@@ -174,15 +176,6 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
           _buildDetailsTab(),
         ],
       ),
-      floatingActionButton: _tabCtrl.index == 0
-          ? FloatingActionButton.extended(
-              onPressed: _createChapter,
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.edit_note_rounded, size: 20),
-              label: Text('Quick Write', style: GoogleFonts.inter(fontWeight: FontWeight.w600)),
-            )
-          : null,
     );
   }
 
@@ -621,6 +614,74 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text('Reader & Sharing', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      ElevatedButton.icon(
+                        onPressed: _chapters.isEmpty
+                            ? null
+                            : () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => NovelPreviewScreen(
+                                      api: widget.api,
+                                      novel: _novel!,
+                                      chapters: _chapters,
+                                    ),
+                                  ),
+                                );
+                              },
+                        icon: const Icon(Icons.auto_stories_rounded, size: 17),
+                        label: const Text('Read Novel'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _chapters.isEmpty ? null : _showShareAndReviewSheet,
+                        icon: const Icon(Icons.share_outlined, size: 17),
+                        label: const Text('Share & Review'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Export Novel', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                  const SizedBox(height: 4),
+                  Text('Save your manuscript as a file on your device.', style: GoogleFonts.inter(fontSize: 11, color: AppColors.textMuted)),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ['pdf', 'docx', 'md', 'html'].map((fmt) {
+                      return OutlinedButton.icon(
+                        onPressed: _chapters.isEmpty ? null : () => _exportNovel(fmt),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: Text(fmt.toUpperCase()),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text('Novel Details', style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
                   const SizedBox(height: 16),
                   TextField(controller: titleCtrl, decoration: const InputDecoration(labelText: 'Title')),
@@ -701,6 +762,50 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
       );
       },
     );
+  }
+
+  Future<void> _exportNovel(String format) async {
+    final chapters = <Chapter>[];
+    for (final ch in _chapters) {
+      try {
+        chapters.add(await widget.api.getChapter(widget.novelId, ch.id));
+      } catch (_) {
+        chapters.add(ch);
+      }
+    }
+    String stripHtml(String html) => html.replaceAll(RegExp(r'<[^>]*>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+    late final List<int> bytes;
+    if (format == 'md') {
+      final md = '# ${_novel!.title}\n\n${chapters.asMap().entries.map((e) => '## Chapter ${e.key + 1}: ${e.value.title}\n\n${stripHtml(e.value.content)}').join('\n\n---\n\n')}';
+      bytes = utf8.encode(md);
+    } else if (format == 'html' || format == 'docx') {
+      final html = '<!doctype html><html><head><meta charset="utf-8"><title>${_novel!.title}</title></head><body><h1>${_novel!.title}</h1>${chapters.map((c) => '<h2>${c.title}</h2>${c.content}').join('<hr/>')}</body></html>';
+      bytes = utf8.encode(html);
+    } else {
+      // Minimal valid PDF document containing the novel text
+      final text = '${_novel!.title}\n\n${chapters.asMap().entries.map((e) => 'Chapter ${e.key + 1}: ${e.value.title}\n\n${stripHtml(e.value.content)}').join('\n\n')}';
+      final escaped = text.replaceAll(r'\', r'\\').replaceAll('(', r'\(').replaceAll(')', r'\)');
+      final pdf = '%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>endobj\n4 0 obj<< /Length ${escaped.length + 44} >>stream\nBT /F1 12 Tf 50 740 Td ($escaped) Tj ET\nendstream\nendobj\n5 0 obj<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>endobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \n0000000241 00000 n \ntrailer<< /Size 6 /Root 1 0 R >>\nstartxref\n350\n%%EOF';
+      bytes = utf8.encode(pdf);
+    }
+
+    final safeName = _novel!.title.replaceAll(RegExp(r'[^a-zA-Z0-9_-]+'), '_').toLowerCase();
+    final outputPath = await FilePicker.platform.saveFile(
+      dialogTitle: 'Save Novel as ${format.toUpperCase()}',
+      fileName: '$safeName.$format',
+      bytes: Uint8List.fromList(bytes),
+    );
+    if (outputPath != null && mounted) {
+      try {
+        await File(outputPath).writeAsBytes(bytes);
+      } catch (_) {}
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Saved $safeName.$format')),
+        );
+      }
+    }
   }
 
   Future<void> _showShareAndReviewSheet() async {

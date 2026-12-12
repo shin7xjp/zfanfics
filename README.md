@@ -12,11 +12,11 @@
   <a href="https://github.com/shin7xjp/zfanfics/releases/latest/download/zfanfics-android.apk">Download Android APK</a>
 </p>
 
+
 ---
 
 ## Trailer
-
-<video src="https://github.com/shin7xjp/zfanfics/raw/refs/heads/main/repo/trailer.mp4" controls width="100%"></video>
+https://github.com/user-attachments/assets/d7e3fabf-5d32-40f8-bfff-7e946f3e01d4
 
 ## About ZFanfics
 

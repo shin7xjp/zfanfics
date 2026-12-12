@@ -16,7 +16,7 @@
 
 ## Trailer
 
-<video src="repo/trailer.mp4" controls width="100%"></video>
+<video src="https://github.com/shin7xjp/zfanfics/raw/refs/heads/main/repo/trailer.mp4" controls width="100%"></video>
 
 ## About ZFanfics
 

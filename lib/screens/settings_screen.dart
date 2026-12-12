@@ -7,7 +7,6 @@ import '../models/models.dart';
 import '../services/api_client.dart';
 import '../services/update_service.dart';
 import '../theme.dart';
-import '../widgets/tutorial_dialog.dart';
 
 class SettingsScreen extends StatefulWidget {
   final ApiClient api;
@@ -299,17 +298,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(
-                  Icons.help_outline_rounded,
-                  color: AppColors.primaryLight,
-                ),
-                title: Text(
-                  'Replay App Tutorial',
-                  style: const TextStyle(color: AppColors.textPrimary),
-                ),
-                onTap: () => showDialog(
-                  context: context,
-                  builder: (_) => const TutorialDialog(),
+                leading: Image.asset('assets/icon/kofi_symbol.png', width: 24, height: 24),
+                title: const Text('Support ZFanfics on Ko-fi', style: TextStyle(color: AppColors.textPrimary)),
+                subtitle: const Text('Open-source & ad-free · Help keep the platform running', style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                onTap: () => launchUrl(
+                  Uri.parse('https://ko-fi.com/zfanfics'),
+                  mode: LaunchMode.externalApplication,
                 ),
               ),
               const Divider(height: 1),

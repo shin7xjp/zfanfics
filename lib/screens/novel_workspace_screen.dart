@@ -36,26 +36,51 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
   bool _loading = true;
   Timer? _writingTimer;
   final String _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
+  int _lastPendingOps = -1;
+  bool _lastOnline = true;
 
   @override
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 5, vsync: this);
+    _lastPendingOps = widget.api.pendingOps;
+    _lastOnline = widget.api.isOnline;
+    widget.api.addListener(_onApiStateChanged);
     _loadAll();
-    _writingTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      widget.api.pingWritingTime(widget.novelId, _sessionId, 30);
+    _writingTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      widget.api.pingWritingTime(widget.novelId, _sessionId, 60);
     });
+  }
+
+  void _onApiStateChanged() {
+    final pending = widget.api.pendingOps;
+    final online = widget.api.isOnline;
+    final synced = (_lastPendingOps > 0 && pending == 0) || (!_lastOnline && online);
+    _lastPendingOps = pending;
+    _lastOnline = online;
+    if (synced && mounted) _loadAll();
   }
 
   @override
   void dispose() {
+    widget.api.removeListener(_onApiStateChanged);
     _writingTimer?.cancel();
     _tabCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _loadAll() async {
-    setState(() => _loading = true);
+    // Paint locally stored content immediately, then refresh from the server.
+    final peeked = await widget.api.peekNovel(widget.novelId);
+    if (peeked != null && mounted) {
+      setState(() {
+        _novel = peeked.$1;
+        _chapters = peeked.$2;
+        _loading = false;
+      });
+    } else {
+      setState(() => _loading = true);
+    }
     try {
       final (novel, chapters) = await widget.api.getNovel(widget.novelId);
       final chars = await widget.api.getCharacters(widget.novelId);
@@ -582,8 +607,16 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                                   imageQuality: 85,
                                 );
                                 if (picked == null) return;
-                                await widget.api.uploadNovelCover(widget.novelId, picked.path);
-                                await _loadAll();
+                                try {
+                                  await widget.api.uploadNovelCover(widget.novelId, picked.path);
+                                  await _loadAll();
+                                } catch (_) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('Cover upload needs an internet connection.')),
+                                    );
+                                  }
+                                }
                               },
                               icon: const Icon(Icons.upload_outlined, size: 16),
                               label: Text(fullCoverUrl != null ? 'Change Cover' : 'Add Cover'),
@@ -591,8 +624,16 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                             if (fullCoverUrl != null)
                               TextButton.icon(
                                 onPressed: () async {
-                                  await widget.api.deleteNovelCover(widget.novelId);
-                                  await _loadAll();
+                                  try {
+                                    await widget.api.deleteNovelCover(widget.novelId);
+                                    await _loadAll();
+                                  } catch (_) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Removing a cover needs an internet connection.')),
+                                      );
+                                    }
+                                  }
                                 },
                                 style: TextButton.styleFrom(foregroundColor: AppColors.danger),
                                 icon: const Icon(Icons.delete_outline, size: 16),
@@ -881,11 +922,20 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                 const SizedBox(height: 12),
                 ElevatedButton.icon(
                   onPressed: () async {
-                    await widget.api.createChapterShare(
-                      widget.novelId,
-                      selectedChapterId,
-                      expiresInHours: expiresInHours,
-                    );
+                    try {
+                      await widget.api.createChapterShare(
+                        widget.novelId,
+                        selectedChapterId,
+                        expiresInHours: expiresInHours,
+                      );
+                    } catch (_) {
+                      if (ctx.mounted) {
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          const SnackBar(content: Text('Sharing needs an internet connection.')),
+                        );
+                      }
+                      return;
+                    }
                     await loadData(setModalState);
                   },
                   icon: const Icon(Icons.link_rounded, size: 18),
@@ -917,7 +967,9 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                             IconButton(
                               icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
                               onPressed: () async {
-                                await widget.api.deleteChapterShare(s['id'] as String);
+                                try {
+                                  await widget.api.deleteChapterShare(s['id'] as String);
+                                } catch (_) {}
                                 await loadData(setModalState);
                               },
                             ),
@@ -981,7 +1033,11 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                                 children: [
                                   ElevatedButton(
                                     onPressed: () async {
-                                      await widget.api.resolveSuggestion(sg['id'] as String, 'accept');
+                                      try {
+                                        await widget.api.resolveSuggestion(sg['id'] as String, 'accept');
+                                      } catch (_) {
+                                        return;
+                                      }
                                       await loadData(setModalState);
                                       await _loadAll();
                                     },
@@ -990,7 +1046,11 @@ class _NovelWorkspaceScreenState extends State<NovelWorkspaceScreen>
                                   const SizedBox(width: 8),
                                   TextButton(
                                     onPressed: () async {
-                                      await widget.api.resolveSuggestion(sg['id'] as String, 'dismiss');
+                                      try {
+                                        await widget.api.resolveSuggestion(sg['id'] as String, 'dismiss');
+                                      } catch (_) {
+                                        return;
+                                      }
                                       await loadData(setModalState);
                                     },
                                     child: const Text('Dismiss'),
@@ -1329,6 +1389,7 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
   final _contentCtrl = TextEditingController();
   bool _loading = true;
   bool _dirty = false;
+  bool _contentUnavailableOffline = false;
   String _saveState = 'Saved';
   Timer? _syncTimer;
 
@@ -1379,6 +1440,8 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
       _titleCtrl.text = title;
       _contentCtrl.text = content;
       _dirty = hasDraft;
+      _contentUnavailableOffline =
+          !widget.api.isOnline && ch.wordCount > 0 && plain.isEmpty && !hasDraft;
       if (hasDraft) _saveState = 'Draft cached';
     } catch (_) {
     } finally {
@@ -1414,16 +1477,19 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
             return '<p>$t</p>';
           })
           .join('');
-      await widget.api.updateChapter(
+      final synced = await widget.api.updateChapter(
         widget.novelId,
         widget.chapterId,
         title: _titleCtrl.text.trim(),
         content: html,
       );
       _dirty = false;
+      _contentUnavailableOffline = false;
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKey);
-      if (mounted) setState(() => _saveState = 'Saved to cloud');
+      if (mounted) {
+        setState(() => _saveState = synced ? 'Saved to cloud' : 'Saved offline');
+      }
     } catch (_) {
       if (mounted) setState(() => _saveState = 'Sync failed');
     }
@@ -1462,6 +1528,8 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
     switch (_saveState) {
       case 'Saved to cloud':
         return AppColors.success;
+      case 'Saved offline':
+        return AppColors.primaryLight;
       case 'Syncing...':
         return AppColors.primaryLight;
       case 'Sync failed':
@@ -1476,6 +1544,8 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
       case 'Saved to cloud':
       case 'Saved':
         return Icons.cloud_done_outlined;
+      case 'Saved offline':
+        return Icons.cloud_upload_outlined;
       case 'Syncing...':
         return Icons.cloud_upload_outlined;
       case 'Sync failed':
@@ -1557,6 +1627,25 @@ class _ChapterEditorScreenState extends State<ChapterEditorScreen> {
                     ),
                   ),
                 ),
+
+                if (_contentUnavailableOffline)
+                  Container(
+                    width: double.infinity,
+                    color: AppColors.danger.withValues(alpha: 0.10),
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.cloud_off_outlined, size: 15, color: AppColors.danger),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Full content isn\'t downloaded and you\'re offline. Connect once to fetch it before heavy edits.',
+                            style: GoogleFonts.inter(fontSize: 11, color: AppColors.danger),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 // Content field
                 Expanded(
@@ -1769,19 +1858,67 @@ class _NovelPreviewScreenState extends State<NovelPreviewScreen> {
   Chapter? _active;
   bool _loading = true;
   final ScrollController _scrollCtrl = ScrollController();
+  double _pendingScrollFrac = 0;
+  bool _progressRestored = false;
+  double _lastFrac = 0;
+  DateTime _lastProgressWrite = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    _loadChapter(0);
+    _scrollCtrl.addListener(_onScroll);
+    _restoreProgressAndLoad();
   }
 
   @override
   void dispose() {
+    _saveProgress(_lastFrac);
+    _scrollCtrl.removeListener(_onScroll);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     _scrollCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _restoreProgressAndLoad() async {
+    int startIdx = 0;
+    double frac = 0;
+    try {
+      final progress = await widget.api.getReadingProgress(widget.novel.id);
+      if (progress != null) {
+        final chapterId = progress['chapter_id'] as String?;
+        final idx = widget.chapters.indexWhere((c) => c.id == chapterId);
+        if (idx >= 0) {
+          startIdx = idx;
+          frac = (progress['scroll'] as num?)?.toDouble() ?? 0;
+        }
+      }
+    } catch (_) {}
+    _pendingScrollFrac = frac;
+    _loadChapter(startIdx);
+  }
+
+  void _onScroll() {
+    if (!_scrollCtrl.hasClients || _active == null) return;
+    final max = _scrollCtrl.position.maxScrollExtent;
+    final frac = max > 0 ? (_scrollCtrl.offset / max).clamp(0.0, 1.0) : 0.0;
+    _lastFrac = frac;
+    final now = DateTime.now();
+    if (now.difference(_lastProgressWrite).inMilliseconds < 800) return;
+    _lastProgressWrite = now;
+    _saveProgress(frac);
+  }
+
+  void _saveProgress(double frac) {
+    final chapter = _active;
+    if (chapter == null) return;
+    widget.api
+        .saveReadingProgress(widget.novel.id, {
+          'chapter_id': chapter.id,
+          'index': _index,
+          'scroll': frac,
+        })
+        .catchError((_) {});
   }
 
   Future<void> _loadChapter(int idx) async {
@@ -1791,11 +1928,24 @@ class _NovelPreviewScreenState extends State<NovelPreviewScreen> {
     }
     setState(() {
       _index = idx;
+      _active = null;
       _loading = true;
     });
     try {
       final ch = await widget.api.getChapter(widget.novel.id, widget.chapters[idx].id);
-      if (mounted) setState(() => _active = ch);
+      if (mounted) {
+        setState(() => _active = ch);
+        _saveProgress(0);
+        if (!_progressRestored && _pendingScrollFrac > 0) {
+          _progressRestored = true;
+          final frac = _pendingScrollFrac;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (_scrollCtrl.hasClients) {
+              _scrollCtrl.jumpTo(frac * _scrollCtrl.position.maxScrollExtent);
+            }
+          });
+        }
+      }
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -1904,7 +2054,13 @@ class _NovelPreviewScreenState extends State<NovelPreviewScreen> {
 
                       // Chapter content
                       Text(
-                        plain.isEmpty ? 'This chapter is empty.' : plain,
+                        plain.isNotEmpty
+                            ? plain
+                            : _active != null &&
+                                    !widget.api.isOnline &&
+                                    _active!.wordCount > 0
+                                ? 'This chapter isn\'t available offline. Connect to the internet to download it.'
+                                : 'This chapter is empty.',
                         style: GoogleFonts.lora(
                           fontSize: 17.5,
                           height: 2.0,

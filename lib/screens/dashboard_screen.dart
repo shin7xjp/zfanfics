@@ -47,12 +47,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    // Paint locally stored novels immediately, then refresh from the server.
+    if (_novels.isEmpty) setState(() => _loading = true);
     try {
-      final novels = await widget.api.getNovels();
+      final cached = await widget.api.getCachedNovels();
+      if (mounted && _novels.isEmpty) setState(() => _novels = cached);
+    } catch (_) {}
+    try {
+      final novels = await widget.api.getNovels(forceRefresh: true);
       if (mounted) setState(() => _novels = novels);
     } catch (_) {
-      // handled silently
+      // handled silently — local data (if any) stays on screen
     } finally {
       if (mounted) setState(() => _loading = false);
     }

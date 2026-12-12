@@ -66,6 +66,21 @@ class Novel {
       totalWords: (json['total_words'] ?? 0) as int,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'user_id': userId,
+        'title': title,
+        'description': description,
+        'cover_url': coverUrl,
+        'genre': genre,
+        'status': status,
+        'writing_time_seconds': writingTimeSeconds,
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+        'chapter_count': chapterCount,
+        'total_words': totalWords,
+      };
 }
 
 class Chapter {
@@ -101,6 +116,17 @@ class Chapter {
       updatedAt: (json['updated_at'] ?? '') as String,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'novel_id': novelId,
+        'title': title,
+        'content': content,
+        'position': position,
+        'word_count': wordCount,
+        'created_at': createdAt,
+        'updated_at': updatedAt,
+      };
 }
 
 class Character {
@@ -133,6 +159,16 @@ class Character {
       additionalData: (json['additional_data'] ?? '') as String,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'novel_id': novelId,
+        'name': name,
+        'description': description,
+        'personality': personality,
+        'background': background,
+        'additional_data': additionalData,
+      };
 }
 
 class WorldbuildingEntry {
@@ -159,6 +195,14 @@ class WorldbuildingEntry {
       content: (json['content'] ?? '') as String,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'novel_id': novelId,
+        'title': title,
+        'category': category,
+        'content': content,
+      };
 }
 
 class Note {
@@ -185,5 +229,13 @@ class Note {
       updatedAt: (json['updated_at'] ?? '') as String,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'novel_id': novelId,
+        'title': title,
+        'content': content,
+        'updated_at': updatedAt,
+      };
 }
 

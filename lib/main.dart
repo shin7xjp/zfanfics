@@ -44,19 +44,37 @@ class _AppRootState extends State<AppRoot> {
   int _navIndex = 0;
   int _tourStep = -1; // -1 = inactive, 0..2 = active screen-to-screen tour
   Timer? _offlineSyncTimer;
+  int _lastPendingOps = 0;
 
   @override
   void initState() {
     super.initState();
+    _api.addListener(_onApiStateChanged);
     _bootstrap();
     _offlineSyncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
       _api.syncPendingQueue();
     });
   }
 
+  void _onApiStateChanged() {
+    final pending = _api.pendingOps;
+    if (_lastPendingOps > 0 && pending == 0 && mounted && _user != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All changes synced.'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+    _lastPendingOps = pending;
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     _offlineSyncTimer?.cancel();
+    _api.removeListener(_onApiStateChanged);
+    _api.dispose();
     super.dispose();
   }
 
@@ -122,6 +140,45 @@ class _AppRootState extends State<AppRoot> {
     }
   }
 
+  Widget _buildSyncBanner() {
+    final offline = !_api.isOnline;
+    final pending = _api.pendingOps;
+    if (!offline && pending == 0) return const SizedBox.shrink();
+
+    final IconData icon;
+    final String text;
+    final Color color;
+    if (offline) {
+      icon = Icons.cloud_off_outlined;
+      text = pending > 0
+          ? 'Offline — $pending change${pending == 1 ? '' : 's'} will sync when you reconnect'
+          : 'Offline — showing saved content';
+      color = AppColors.textSecondary;
+    } else {
+      icon = Icons.sync_outlined;
+      text = 'Syncing $pending change${pending == 1 ? '' : 's'}…';
+      color = AppColors.primaryLight;
+    }
+
+    return Container(
+      width: double.infinity,
+      color: AppColors.surfaceLight,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(fontSize: 12, color: color),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_initializing) {
@@ -178,7 +235,11 @@ class _AppRootState extends State<AppRoot> {
           child: Divider(height: 1),
         ),
       ),
-      body: Stack(
+      body: Column(
+        children: [
+          _buildSyncBanner(),
+          Expanded(
+            child: Stack(
         children: [
           screens[safeIndex],
           if (_tourStep >= 0)
@@ -241,6 +302,9 @@ class _AppRootState extends State<AppRoot> {
                 ),
               ),
             ),
+        ],
+            ),
+          ),
         ],
       ),
       bottomNavigationBar: Container(

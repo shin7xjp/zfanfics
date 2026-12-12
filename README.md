@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/favicon.svg" alt="ZFanfics Logo" width="72" height="72" />
+  <img src="repo/favicon.svg" alt="ZFanfics Logo" width="72" height="72" />
 </p>
 
 <h1 align="center">ZFanfics</h1>
@@ -13,6 +13,10 @@
 </p>
 
 ---
+
+## Trailer
+
+<video src="repo/trailer.mp4" controls width="100%"></video>
 
 ## About ZFanfics
 
@@ -29,16 +33,35 @@ ZFanfics is a focused writing environment built for novelists. Draft chapters in
 ## Screenshots
 
 <p align="center">
-  <img src="public/1.jpg" alt="ZFanfics Screenshot 1" width="180" />
-  <img src="public/2.jpg" alt="ZFanfics Screenshot 2" width="180" />
-  <img src="public/3.jpg" alt="ZFanfics Screenshot 3" width="180" />
-  <img src="public/4.jpg" alt="ZFanfics Screenshot 4" width="180" />
-  <img src="public/5.jpg" alt="ZFanfics Screenshot 5" width="180" />
+  <img src="repo/1.jpg" alt="ZFanfics Screenshot 1" width="180" />
+  <img src="repo/2.jpg" alt="ZFanfics Screenshot 2" width="180" />
+  <img src="repo/3.jpg" alt="ZFanfics Screenshot 3" width="180" />
+  <img src="repo/4.jpg" alt="ZFanfics Screenshot 4" width="180" />
+  <img src="repo/5.jpg" alt="ZFanfics Screenshot 5" width="180" />
 </p>
 
-## Download for Android
+## Support Development
 
-1. Download the latest universal APK from [GitHub Releases](https://github.com/shin7xjp/zfanfics/releases/latest/download/zfanfics-android.apk).
-2. Open the downloaded file on your Android device (Android 7.0+).
-3. Allow installation from your browser or file manager if prompted.
-4. Sign in with your ZFanfics account from [zfanfics.fun](https://zfanfics.fun).
+> ### If ZFanfics helps you write your stories, you can support keeping the platform running. Also, by donating you can request new features or improvements.
+
+<p align="center">
+  <a href="https://ko-fi.com/zfanfics">
+    <img src="https://storage.ko-fi.com/cdn/brandasset/v2/support_me_on_kofi_badge_beige.png" alt="Buy me a coffee" height="100" />
+  </a>
+</p>
+</p>
+
+## Download & Open Source
+
+ZFanfics is an **open-source** novel-writing platform.
+
+<p align="center">
+  <a href="https://rookieenough.github.io/Orion-Data/app/?id=zfanfics">
+    <img src="https://raw.githubusercontent.com/RookieEnough/Orion-Store/main/assets/orion-badge.png" alt="Get it on Orion Store" height="44" />
+  </a>
+</p>
+<p align="center">
+  <a href="https://github.com/shin7xjp/zfanfics/releases/latest">
+    <img src="https://img.shields.io/badge/Get_it_on-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="Get it on GitHub" height="44" />
+  </a>
+</p>
